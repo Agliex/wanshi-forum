@@ -16,13 +16,20 @@
           <div class="meta">
             <el-tag v-if="post.pinned" type="danger" effect="plain" size="small">置顶</el-tag>
             <el-tag v-if="post.featured" type="warning" effect="plain" size="small">精华</el-tag>
-            <span>{{ post.authorNickname }}</span>
+            <RouterLink
+              class="author"
+              :to="{ name: 'profile', params: { username: post.authorUsername } }"
+            >
+              {{ post.authorNickname }}
+            </RouterLink>
             <span>·</span>
             <span>{{ formatRelativeTime(post.createdAt) }}</span>
             <span>·</span>
             <span>{{ post.viewCount }} 浏览</span>
             <span>·</span>
             <span>{{ post.replyCount }} 回复</span>
+            <span>·</span>
+            <span>{{ post.likeCount }} 赞</span>
           </div>
           <div v-if="post.tags.length" class="tags">
             <el-tag v-for="tag in post.tags" :key="tag" size="small" type="info" effect="plain">
@@ -33,11 +40,24 @@
 
         <div class="markdown-body" v-html="post.contentHtml"></div>
 
-        <div v-if="isOwner" class="owner-actions">
-          <el-button size="small" @click="router.push({ name: 'post-edit', params: { id: post.id } })">
-            编辑
+        <div class="post-actions">
+          <el-button :type="post.liked ? 'danger' : 'default'" @click="toggleLike">
+            {{ post.liked ? '已赞' : '点赞' }} {{ post.likeCount }}
           </el-button>
-          <el-button size="small" type="danger" plain @click="onDeletePost">删除</el-button>
+          <template v-if="isModerator">
+            <el-button size="small" @click="togglePin">
+              {{ post.pinned ? '取消置顶' : '置顶' }}
+            </el-button>
+            <el-button size="small" @click="toggleFeature">
+              {{ post.featured ? '取消精华' : '加精' }}
+            </el-button>
+          </template>
+          <template v-if="isOwner">
+            <el-button size="small" @click="router.push({ name: 'post-edit', params: { id: post.id } })">
+              编辑
+            </el-button>
+            <el-button size="small" type="danger" plain @click="onDeletePost">删除</el-button>
+          </template>
         </div>
       </article>
 
@@ -98,14 +118,18 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   apiCreateReply,
   apiDeletePost,
   apiDeleteReply,
+  apiFeaturePost,
+  apiLikePost,
+  apiPinPost,
   apiPostDetail,
-  apiReplies
+  apiReplies,
+  apiUnlikePost
 } from '@/api/post'
 import Pagination from '@/components/common/Pagination.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -128,6 +152,10 @@ const isOwner = computed(() => {
     return false
   }
   return auth.user.username === post.value.authorUsername || auth.user.role === 'ADMIN'
+})
+
+const isModerator = computed(() => {
+  return auth.user?.role === 'MODERATOR' || auth.user?.role === 'ADMIN'
 })
 
 function canDeleteReply(reply: Reply): boolean {
@@ -204,6 +232,35 @@ async function onDeleteReply(reply: Reply) {
   await loadReplies(pageData.value?.page ?? 0)
 }
 
+async function toggleLike() {
+  if (!post.value) {
+    return
+  }
+  if (!auth.isLoggedIn) {
+    goLogin()
+    return
+  }
+  const response = post.value.liked
+    ? await apiUnlikePost(post.value.id)
+    : await apiLikePost(post.value.id)
+  post.value.liked = response.liked
+  post.value.likeCount = response.likeCount
+}
+
+async function togglePin() {
+  if (!post.value) {
+    return
+  }
+  post.value = await apiPinPost(post.value.id, !post.value.pinned)
+}
+
+async function toggleFeature() {
+  if (!post.value) {
+    return
+  }
+  post.value = await apiFeaturePost(post.value.id, !post.value.featured)
+}
+
 function goLogin() {
   router.push({ name: 'login', query: { redirect: route.fullPath } })
 }
@@ -242,12 +299,20 @@ onMounted(loadAll)
   gap: 6px;
   margin-top: 10px;
 }
-.owner-actions {
+.author {
+  color: #606266;
+  text-decoration: none;
+}
+.author:hover {
+  color: #409eff;
+}
+.post-actions {
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid #f2f3f5;
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .replies {
   background: #fff;

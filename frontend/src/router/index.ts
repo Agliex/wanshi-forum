@@ -32,6 +32,22 @@ const router = createRouter({
       meta: { requiresAuth: true }
     },
     {
+      path: '/search',
+      name: 'search',
+      component: () => import('@/views/Search.vue')
+    },
+    {
+      path: '/notifications',
+      name: 'notifications',
+      component: () => import('@/views/Notifications.vue'),
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/users/:username',
+      name: 'profile',
+      component: () => import('@/views/Profile.vue')
+    },
+    {
       path: '/login',
       name: 'login',
       component: () => import('@/views/Login.vue'),

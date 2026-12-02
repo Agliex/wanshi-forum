@@ -26,6 +26,7 @@ export interface PostSummary {
   authorNickname: string
   replyCount: number
   viewCount: number
+  likeCount: number
   pinned: boolean
   featured: boolean
   lastReplyAt: string
@@ -43,6 +44,8 @@ export interface PostDetail {
   authorUsername: string
   replyCount: number
   viewCount: number
+  likeCount: number
+  liked: boolean
   pinned: boolean
   featured: boolean
   tags: string[]
@@ -71,4 +74,34 @@ export interface ApiError {
   code: string
   message: string
   details?: Record<string, string>
+}
+
+export interface NotificationItem {
+  id: number
+  type: 'REPLY'
+  postId: number
+  postTitle: string
+  replyId?: number
+  actorNickname: string
+  read: boolean
+  createdAt: string
+}
+
+export interface NotificationPage {
+  items: NotificationItem[]
+  page: number
+  size: number
+  total: number
+  totalPages: number
+  unreadCount: number
+}
+
+export interface UserProfile {
+  id: number
+  username: string
+  nickname: string
+  role: 'USER' | 'MODERATOR' | 'ADMIN'
+  postCount: number
+  replyCount: number
+  joinedAt: string
 }

@@ -19,6 +19,20 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     long countByBoardIdAndStatus(Long boardId, PostStatus status);
 
+    Page<Post> findByAuthorIdAndStatus(Long authorId, PostStatus status, Pageable pageable);
+
+    long countByAuthorIdAndStatus(Long authorId, PostStatus status);
+
+    @Query("""
+            select p from Post p
+            where p.status = :status
+              and (lower(p.title) like :keyword escape '!'
+                   or lower(cast(p.contentMd as string)) like :keyword escape '!')
+            """)
+    Page<Post> search(@Param("status") PostStatus status,
+                      @Param("keyword") String keyword,
+                      Pageable pageable);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Post p where p.id = :id")
     Optional<Post> findByIdForUpdate(@Param("id") Long id);

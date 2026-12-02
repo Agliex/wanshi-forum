@@ -5,6 +5,7 @@ import com.wanshi.forum.board.BoardRepository;
 import com.wanshi.forum.common.BizException;
 import com.wanshi.forum.common.ErrorCode;
 import com.wanshi.forum.common.PageResponse;
+import com.wanshi.forum.like.PostLikeRepository;
 import com.wanshi.forum.markdown.MarkdownRenderer;
 import com.wanshi.forum.tag.Tag;
 import com.wanshi.forum.tag.TagRepository;
@@ -38,15 +39,17 @@ public class PostService {
     private final PostRepository postRepository;
     private final BoardRepository boardRepository;
     private final TagRepository tagRepository;
+    private final PostLikeRepository likeRepository;
     private final AuthService authService;
     private final MarkdownRenderer markdownRenderer;
 
     public PostService(PostRepository postRepository, BoardRepository boardRepository,
-                       TagRepository tagRepository, AuthService authService,
-                       MarkdownRenderer markdownRenderer) {
+                       TagRepository tagRepository, PostLikeRepository likeRepository,
+                       AuthService authService, MarkdownRenderer markdownRenderer) {
         this.postRepository = postRepository;
         this.boardRepository = boardRepository;
         this.tagRepository = tagRepository;
+        this.likeRepository = likeRepository;
         this.authService = authService;
         this.markdownRenderer = markdownRenderer;
     }
@@ -69,12 +72,41 @@ public class PostService {
         return PageResponse.of(postRepository.findByStatus(PostStatus.NORMAL, pageable), this::toSummary);
     }
 
+    @Transactional(readOnly = true)
+    public PageResponse<PostSummaryDto> search(String keyword, int page, int size) {
+        String kw = keyword == null ? "" : keyword.trim();
+        if (kw.isEmpty()) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "请输入搜索关键词");
+        }
+        if (kw.length() > 50) {
+            throw new BizException(ErrorCode.VALIDATION_ERROR, "搜索关键词不能超过 50 字");
+        }
+        String escaped = kw.toLowerCase()
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+        Pageable pageable = pageable(page, size,
+                Sort.by(Sort.Order.desc("pinned"), Sort.Order.desc("createdAt")));
+        return PageResponse.of(
+                postRepository.search(PostStatus.NORMAL, "%" + escaped + "%", pageable),
+                this::toSummary);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<PostSummaryDto> pageByAuthor(String username, int page, int size) {
+        User author = authService.requireByUsername(username);
+        Pageable pageable = pageable(page, size, Sort.by(Sort.Order.desc("createdAt")));
+        return PageResponse.of(
+                postRepository.findByAuthorIdAndStatus(author.getId(), PostStatus.NORMAL, pageable),
+                this::toSummary);
+    }
+
     @Transactional
-    public PostDetailDto detail(Long id) {
+    public PostDetailDto detail(Long id, String username) {
         Post post = requireNormal(id);
         postRepository.increaseViewCount(id);
         post.setViewCount(post.getViewCount() + 1);
-        return toDetail(post);
+        return toDetail(post, username);
     }
 
     @Transactional
@@ -93,7 +125,7 @@ public class PostService {
         post.setCreatedAt(Instant.now());
         post.setLastReplyAt(Instant.now());
         postRepository.save(post);
-        return toDetail(post);
+        return toDetail(post, username);
     }
 
     @Transactional
@@ -108,7 +140,7 @@ public class PostService {
         post.getTags().addAll(resolveTags(request.tags()));
         post.setUpdatedAt(Instant.now());
         postRepository.save(post);
-        return toDetail(post);
+        return toDetail(post, username);
     }
 
     @Transactional
@@ -119,6 +151,26 @@ public class PostService {
         post.setStatus(PostStatus.DELETED);
         post.setUpdatedAt(Instant.now());
         postRepository.save(post);
+    }
+
+    @Transactional
+    public PostDetailDto setPinned(Long id, String username, boolean pinned) {
+        User operator = authService.requireActive(username);
+        requireModerator(operator);
+        Post post = requireNormal(id);
+        post.setPinned(pinned);
+        postRepository.save(post);
+        return toDetail(post, username);
+    }
+
+    @Transactional
+    public PostDetailDto setFeatured(Long id, String username, boolean featured) {
+        User operator = authService.requireActive(username);
+        requireModerator(operator);
+        Post post = requireNormal(id);
+        post.setFeatured(featured);
+        postRepository.save(post);
+        return toDetail(post, username);
     }
 
     public Post requireNormal(Long id) {
@@ -135,6 +187,12 @@ public class PostService {
         boolean isAdmin = user.getRole() == Role.ADMIN;
         if (!isAuthor && !isAdmin) {
             throw new BizException(ErrorCode.FORBIDDEN, "只能操作自己的帖子");
+        }
+    }
+
+    private void requireModerator(User user) {
+        if (user.getRole() == Role.USER) {
+            throw new BizException(ErrorCode.FORBIDDEN, "需要版主或管理员权限");
         }
     }
 
@@ -179,13 +237,14 @@ public class PostService {
                 post.getAuthor().getNickname(),
                 post.getReplyCount(),
                 post.getViewCount(),
+                post.getLikeCount(),
                 post.isPinned(),
                 post.isFeatured(),
                 post.getLastReplyAt(),
                 post.getCreatedAt());
     }
 
-    private PostDetailDto toDetail(Post post) {
+    private PostDetailDto toDetail(Post post, String username) {
         String html = post.getContentHtml();
         if (html == null || html.isBlank()) {
             html = markdownRenderer.render(post.getContentMd());
@@ -195,6 +254,11 @@ public class PostService {
                 .filter(Objects::nonNull)
                 .sorted()
                 .toList();
+        boolean liked = false;
+        if (username != null) {
+            User viewer = authService.requireByUsername(username);
+            liked = likeRepository.existsByPostIdAndUserId(post.getId(), viewer.getId());
+        }
         return new PostDetailDto(
                 post.getId(),
                 post.getBoard().getId(),
@@ -206,6 +270,8 @@ public class PostService {
                 post.getAuthor().getUsername(),
                 post.getReplyCount(),
                 post.getViewCount(),
+                post.getLikeCount(),
+                liked,
                 post.isPinned(),
                 post.isFeatured(),
                 tagNames,

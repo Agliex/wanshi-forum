@@ -66,6 +66,9 @@ public class Post {
     @Column(name = "reply_count", nullable = false)
     private int replyCount;
 
+    @Column(name = "like_count", nullable = false)
+    private int likeCount;
+
     @Column(name = "last_reply_at")
     private Instant lastReplyAt;
 
@@ -178,6 +181,14 @@ public class Post {
 
     public void setReplyCount(int replyCount) {
         this.replyCount = replyCount;
+    }
+
+    public int getLikeCount() {
+        return likeCount;
+    }
+
+    public void setLikeCount(int likeCount) {
+        this.likeCount = likeCount;
     }
 
     public Instant getLastReplyAt() {

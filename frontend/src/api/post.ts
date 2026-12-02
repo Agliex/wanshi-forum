@@ -65,3 +65,35 @@ export function apiDeleteReply(id: number): Promise<void> {
 export function apiPreviewMarkdown(contentMd: string): Promise<{ html: string }> {
   return http.post('/markdown/preview', { contentMd }) as unknown as Promise<{ html: string }>
 }
+
+export function apiSearch(
+  q: string,
+  page = 0,
+  size = 20
+): Promise<PageResponse<PostSummary>> {
+  return http.get('/search', { params: { q, page, size } }) as unknown as Promise<
+    PageResponse<PostSummary>
+  >
+}
+
+export function apiLikePost(id: number): Promise<{ liked: boolean; likeCount: number }> {
+  return http.post(`/posts/${id}/like`) as unknown as Promise<{
+    liked: boolean
+    likeCount: number
+  }>
+}
+
+export function apiUnlikePost(id: number): Promise<{ liked: boolean; likeCount: number }> {
+  return http.delete(`/posts/${id}/like`) as unknown as Promise<{
+    liked: boolean
+    likeCount: number
+  }>
+}
+
+export function apiPinPost(id: number, pinned: boolean): Promise<PostDetail> {
+  return http.patch(`/posts/${id}/pin`, { pinned }) as unknown as Promise<PostDetail>
+}
+
+export function apiFeaturePost(id: number, featured: boolean): Promise<PostDetail> {
+  return http.patch(`/posts/${id}/feature`, { featured }) as unknown as Promise<PostDetail>
+}

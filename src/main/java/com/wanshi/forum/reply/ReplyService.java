@@ -4,6 +4,7 @@ import com.wanshi.forum.common.BizException;
 import com.wanshi.forum.common.ErrorCode;
 import com.wanshi.forum.common.PageResponse;
 import com.wanshi.forum.markdown.MarkdownRenderer;
+import com.wanshi.forum.notification.NotificationService;
 import com.wanshi.forum.post.Post;
 import com.wanshi.forum.post.PostRepository;
 import com.wanshi.forum.post.PostStatus;
@@ -28,13 +29,16 @@ public class ReplyService {
     private final PostRepository postRepository;
     private final AuthService authService;
     private final MarkdownRenderer markdownRenderer;
+    private final NotificationService notificationService;
 
     public ReplyService(ReplyRepository replyRepository, PostRepository postRepository,
-                        AuthService authService, MarkdownRenderer markdownRenderer) {
+                        AuthService authService, MarkdownRenderer markdownRenderer,
+                        NotificationService notificationService) {
         this.replyRepository = replyRepository;
         this.postRepository = postRepository;
         this.authService = authService;
         this.markdownRenderer = markdownRenderer;
+        this.notificationService = notificationService;
     }
 
     @Transactional(readOnly = true)
@@ -67,6 +71,7 @@ public class ReplyService {
         post.setReplyCount(floor);
         post.setLastReplyAt(Instant.now());
         postRepository.save(post);
+        notificationService.notifyReply(post, reply);
         return toDto(reply);
     }
 

@@ -20,6 +20,7 @@ public final class PostDtos {
             String authorNickname,
             int replyCount,
             long viewCount,
+            int likeCount,
             boolean pinned,
             boolean featured,
             Instant lastReplyAt,
@@ -37,6 +38,8 @@ public final class PostDtos {
             String authorUsername,
             int replyCount,
             long viewCount,
+            int likeCount,
+            boolean liked,
             boolean pinned,
             boolean featured,
             List<String> tags,
@@ -65,5 +68,14 @@ public final class PostDtos {
     }
 
     public record MarkdownResponse(String html) {
+    }
+
+    public record PinRequest(boolean pinned) {
+    }
+
+    public record FeatureRequest(boolean featured) {
+    }
+
+    public record LikeResponse(boolean liked, int likeCount) {
     }
 }
