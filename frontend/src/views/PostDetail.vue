@@ -58,6 +58,9 @@
             </el-button>
             <el-button size="small" type="danger" plain @click="onDeletePost">删除</el-button>
           </template>
+          <el-button v-if="auth.isLoggedIn" size="small" @click="openReport('POST', post.id)">
+            举报
+          </el-button>
         </div>
       </article>
 
@@ -73,6 +76,15 @@
             </div>
             <div class="markdown-body" v-html="reply.contentHtml"></div>
           </div>
+          <el-button
+            v-if="auth.isLoggedIn"
+            text
+            type="warning"
+            size="small"
+            @click="openReport('REPLY', reply.id)"
+          >
+            举报
+          </el-button>
           <el-button
             v-if="canDeleteReply(reply)"
             text
@@ -113,6 +125,32 @@
         </div>
       </section>
     </template>
+
+    <el-dialog v-model="reportDialog" title="举报内容" width="420px">
+      <el-form label-position="top">
+        <el-form-item label="举报原因">
+          <el-select v-model="reportReason" style="width: 100%">
+            <el-option label="垃圾内容" value="SPAM" />
+            <el-option label="辱骂攻击" value="ABUSE" />
+            <el-option label="广告推销" value="AD" />
+            <el-option label="其他" value="OTHER" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="补充说明（选填）">
+          <el-input
+            v-model="reportDetail"
+            type="textarea"
+            :rows="3"
+            maxlength="200"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reportDialog = false">取消</el-button>
+        <el-button type="primary" :loading="reporting" @click="submitReport">提交举报</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -132,6 +170,7 @@ import {
   apiUnlikePost
 } from '@/api/post'
 import Pagination from '@/components/common/Pagination.vue'
+import { apiCreateReport } from '@/api/report'
 import { useAuthStore } from '@/stores/auth'
 import { formatRelativeTime } from '@/utils/format'
 import type { PageResponse, PostDetail, Reply } from '@/types/api'
@@ -146,6 +185,12 @@ const pageData = ref<PageResponse<Reply> | null>(null)
 const loading = ref(true)
 const submitting = ref(false)
 const replyText = ref('')
+
+const reportDialog = ref(false)
+const reportReason = ref<'SPAM' | 'ABUSE' | 'AD' | 'OTHER'>('SPAM')
+const reportDetail = ref('')
+const reporting = ref(false)
+const reportTarget = ref<{ type: 'POST' | 'REPLY'; id: number }>({ type: 'POST', id: 0 })
 
 const isOwner = computed(() => {
   if (!post.value || !auth.user) {
@@ -259,6 +304,29 @@ async function toggleFeature() {
     return
   }
   post.value = await apiFeaturePost(post.value.id, !post.value.featured)
+}
+
+function openReport(type: 'POST' | 'REPLY', id: number) {
+  reportTarget.value = { type, id }
+  reportReason.value = 'SPAM'
+  reportDetail.value = ''
+  reportDialog.value = true
+}
+
+async function submitReport() {
+  reporting.value = true
+  try {
+    await apiCreateReport({
+      targetType: reportTarget.value.type,
+      targetId: reportTarget.value.id,
+      reason: reportReason.value,
+      detail: reportDetail.value || undefined
+    })
+    ElMessage.success('举报已提交，等待管理员处理')
+    reportDialog.value = false
+  } finally {
+    reporting.value = false
+  }
 }
 
 function goLogin() {

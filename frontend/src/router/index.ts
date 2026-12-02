@@ -48,6 +48,12 @@ const router = createRouter({
       component: () => import('@/views/Profile.vue')
     },
     {
+      path: '/admin',
+      name: 'admin',
+      component: () => import('@/views/Admin.vue'),
+      meta: { requiresAuth: true, adminOnly: true }
+    },
+    {
       path: '/login',
       name: 'login',
       component: () => import('@/views/Login.vue'),
@@ -76,6 +82,9 @@ router.beforeEach((to) => {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
   if (to.meta.guestOnly && auth.isLoggedIn) {
+    return { name: 'home' }
+  }
+  if (to.meta.adminOnly && auth.user?.role !== 'ADMIN') {
     return { name: 'home' }
   }
   return true

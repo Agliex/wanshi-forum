@@ -81,6 +81,14 @@ public class AuthService {
         return user;
     }
 
+    public User requireAdmin(String username) {
+        User user = requireByUsername(username);
+        if (user.getRole() != Role.ADMIN) {
+            throw new BizException(ErrorCode.FORBIDDEN, "需要管理员权限");
+        }
+        return user;
+    }
+
     public UserDto toDto(User user) {
         return new UserDto(user.getId(), user.getUsername(), user.getNickname(), user.getRole().name());
     }

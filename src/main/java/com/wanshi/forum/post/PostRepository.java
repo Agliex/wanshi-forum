@@ -23,6 +23,18 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     long countByAuthorIdAndStatus(Long authorId, PostStatus status);
 
+    long countByStatus(PostStatus status);
+
+    @Query("select count(p) from Post p where p.status = :status and p.createdAt >= :start")
+    long countCreatedSince(@Param("status") PostStatus status, @Param("start") java.time.Instant start);
+
+    @Query("""
+            select p from Post p
+            where p.status = :status
+            order by (p.viewCount + p.replyCount * 3 + p.likeCount * 5) desc
+            """)
+    Page<Post> findHot(@Param("status") PostStatus status, Pageable pageable);
+
     @Query("""
             select p from Post p
             where p.status = :status

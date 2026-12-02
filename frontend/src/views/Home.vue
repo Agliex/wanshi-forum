@@ -9,6 +9,25 @@
       </div>
     </section>
 
+    <section v-if="stats" class="stats">
+      <div class="stat">
+        <span class="num">{{ stats.todayPosts }}</span>
+        <span class="label">今日新帖</span>
+      </div>
+      <div class="stat">
+        <span class="num">{{ stats.totalPosts }}</span>
+        <span class="label">帖子总数</span>
+      </div>
+      <div class="stat">
+        <span class="num">{{ stats.totalUsers }}</span>
+        <span class="label">注册用户</span>
+      </div>
+      <div class="stat">
+        <span class="num">{{ stats.totalReplies }}</span>
+        <span class="label">回复总数</span>
+      </div>
+    </section>
+
     <section class="section">
       <h2>版块</h2>
       <div class="board-grid">
@@ -24,6 +43,19 @@
         </RouterLink>
       </div>
       <el-skeleton v-if="loadingBoards" :rows="3" animated />
+    </section>
+
+    <section v-if="stats && stats.hotPosts.length" class="section">
+      <h2>热门帖子</h2>
+      <ul class="hot-list">
+        <li v-for="(post, index) in stats.hotPosts" :key="post.id" class="hot-item">
+          <span class="rank">{{ index + 1 }}</span>
+          <RouterLink :to="{ name: 'post-detail', params: { id: post.id } }" class="hot-title">
+            {{ post.title }}
+          </RouterLink>
+          <span class="hot-meta">{{ post.viewCount }} 浏览 · {{ post.replyCount }} 回复</span>
+        </li>
+      </ul>
     </section>
 
     <section class="section">
@@ -61,15 +93,17 @@ import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { apiBoards } from '@/api/board'
 import { apiLatestPosts } from '@/api/post'
+import { apiStats } from '@/api/admin'
 import { useAuthStore } from '@/stores/auth'
 import { formatRelativeTime } from '@/utils/format'
-import type { Board, PostSummary } from '@/types/api'
+import type { Board, PostSummary, SiteStats } from '@/types/api'
 
 const auth = useAuthStore()
 const router = useRouter()
 
 const boards = ref<Board[]>([])
 const posts = ref<PostSummary[]>([])
+const stats = ref<SiteStats | null>(null)
 const loadingBoards = ref(true)
 const loadingPosts = ref(true)
 
@@ -91,6 +125,11 @@ onMounted(async () => {
   } finally {
     loadingPosts.value = false
   }
+  try {
+    stats.value = await apiStats()
+  } catch {
+    // 统计加载失败不影响首页
+  }
 })
 </script>
 
@@ -108,6 +147,76 @@ onMounted(async () => {
 .hero p {
   margin: 0 0 20px;
   opacity: 0.9;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-top: 20px;
+}
+.stat {
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+}
+.num {
+  font-size: 22px;
+  font-weight: 600;
+  color: #409eff;
+}
+.label {
+  color: #909399;
+  font-size: 12px;
+}
+.hot-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+}
+.hot-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f2f3f5;
+}
+.hot-item:last-child {
+  border-bottom: none;
+}
+.rank {
+  width: 20px;
+  text-align: center;
+  color: #909399;
+  font-weight: 600;
+}
+.hot-title {
+  flex: 1;
+  color: #303133;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hot-title:hover {
+  color: #409eff;
+}
+.hot-meta {
+  color: #a8abb2;
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 .section {
   margin-top: 28px;

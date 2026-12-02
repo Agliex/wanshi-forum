@@ -11,4 +11,6 @@ public interface ReplyRepository extends JpaRepository<Reply, Long> {
     long countByPostIdAndStatus(Long postId, ReplyStatus status);
 
     long countByAuthorIdAndStatus(Long authorId, ReplyStatus status);
+
+    long countByStatus(ReplyStatus status);
 }

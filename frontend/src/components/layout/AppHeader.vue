@@ -18,6 +18,9 @@
 
       <div class="actions">
         <template v-if="auth.isLoggedIn">
+          <RouterLink v-if="auth.user?.role === 'ADMIN'" :to="{ name: 'admin' }" class="admin-link">
+            后台
+          </RouterLink>
           <RouterLink :to="{ name: 'notifications' }" class="notif-link">
             通知
             <span v-if="unread > 0" class="badge">{{ unread > 99 ? '99+' : unread }}</span>
@@ -137,6 +140,11 @@ onBeforeUnmount(() => window.clearInterval(timer))
 }
 .notif-link {
   position: relative;
+  color: #606266;
+  font-size: 14px;
+  text-decoration: none;
+}
+.admin-link {
   color: #606266;
   font-size: 14px;
   text-decoration: none;

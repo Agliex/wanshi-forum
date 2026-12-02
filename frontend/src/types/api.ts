@@ -105,3 +105,36 @@ export interface UserProfile {
   replyCount: number
   joinedAt: string
 }
+
+export interface SiteStats {
+  todayPosts: number
+  totalPosts: number
+  totalUsers: number
+  totalReplies: number
+  pendingReports: number
+  hotPosts: PostSummary[]
+}
+
+export interface AdminReport {
+  id: number
+  targetType: 'POST' | 'REPLY'
+  targetId: number
+  targetLabel: string
+  reporterNickname: string
+  reason: string
+  detail?: string
+  status: 'PENDING' | 'RESOLVED' | 'REJECTED'
+  createdAt: string
+  handlerNickname?: string
+  handledAt?: string
+}
+
+export interface AdminUser {
+  id: number
+  username: string
+  nickname: string
+  role: 'USER' | 'MODERATOR' | 'ADMIN'
+  status: 'ACTIVE' | 'MUTED' | 'BANNED'
+  postCount: number
+  createdAt: string
+}
