@@ -1,0 +1,291 @@
+<template>
+  <div class="post-page">
+    <el-skeleton v-if="loading" :rows="8" animated />
+    <template v-else-if="post">
+      <el-breadcrumb separator="/">
+        <el-breadcrumb-item :to="{ name: 'home' }">首页</el-breadcrumb-item>
+        <el-breadcrumb-item :to="{ name: 'board', params: { id: post.boardId } }">
+          {{ post.boardName }}
+        </el-breadcrumb-item>
+        <el-breadcrumb-item>正文</el-breadcrumb-item>
+      </el-breadcrumb>
+
+      <article class="post-card">
+        <header>
+          <h1>{{ post.title }}</h1>
+          <div class="meta">
+            <el-tag v-if="post.pinned" type="danger" effect="plain" size="small">置顶</el-tag>
+            <el-tag v-if="post.featured" type="warning" effect="plain" size="small">精华</el-tag>
+            <span>{{ post.authorNickname }}</span>
+            <span>·</span>
+            <span>{{ formatRelativeTime(post.createdAt) }}</span>
+            <span>·</span>
+            <span>{{ post.viewCount }} 浏览</span>
+            <span>·</span>
+            <span>{{ post.replyCount }} 回复</span>
+          </div>
+          <div v-if="post.tags.length" class="tags">
+            <el-tag v-for="tag in post.tags" :key="tag" size="small" type="info" effect="plain">
+              {{ tag }}
+            </el-tag>
+          </div>
+        </header>
+
+        <div class="markdown-body" v-html="post.contentHtml"></div>
+
+        <div v-if="isOwner" class="owner-actions">
+          <el-button size="small" @click="router.push({ name: 'post-edit', params: { id: post.id } })">
+            编辑
+          </el-button>
+          <el-button size="small" type="danger" plain @click="onDeletePost">删除</el-button>
+        </div>
+      </article>
+
+      <section class="replies">
+        <h2>回复（{{ pageData?.total ?? post.replyCount }}）</h2>
+
+        <el-empty v-if="replies.length === 0" description="还没有回复，来抢沙发" :image-size="70" />
+        <div v-for="reply in replies" :key="reply.id" class="reply-item">
+          <div class="floor">#{{ reply.floorNo }}</div>
+          <div class="reply-body">
+            <div class="reply-meta">
+              {{ reply.authorNickname }} · {{ formatRelativeTime(reply.createdAt) }}
+            </div>
+            <div class="markdown-body" v-html="reply.contentHtml"></div>
+          </div>
+          <el-button
+            v-if="canDeleteReply(reply)"
+            text
+            type="danger"
+            size="small"
+            @click="onDeleteReply(reply)"
+          >
+            删除
+          </el-button>
+        </div>
+
+        <Pagination
+          v-if="pageData"
+          :page="pageData.page"
+          :size="pageData.size"
+          :total="pageData.total"
+          :total-pages="pageData.totalPages"
+          @change="loadReplies"
+        />
+
+        <div class="reply-editor">
+          <template v-if="auth.isLoggedIn">
+            <el-input
+              v-model="replyText"
+              type="textarea"
+              :rows="3"
+              maxlength="5000"
+              show-word-limit
+              placeholder="写下你的回复，支持 Markdown"
+            />
+            <div class="reply-actions">
+              <el-button type="primary" :loading="submitting" @click="submitReply">发表回复</el-button>
+            </div>
+          </template>
+          <el-alert v-else type="info" :closable="false" title="登录后参与讨论">
+            <el-button link type="primary" @click="goLogin">去登录</el-button>
+          </el-alert>
+        </div>
+      </section>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  apiCreateReply,
+  apiDeletePost,
+  apiDeleteReply,
+  apiPostDetail,
+  apiReplies
+} from '@/api/post'
+import Pagination from '@/components/common/Pagination.vue'
+import { useAuthStore } from '@/stores/auth'
+import { formatRelativeTime } from '@/utils/format'
+import type { PageResponse, PostDetail, Reply } from '@/types/api'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+
+const post = ref<PostDetail | null>(null)
+const replies = ref<Reply[]>([])
+const pageData = ref<PageResponse<Reply> | null>(null)
+const loading = ref(true)
+const submitting = ref(false)
+const replyText = ref('')
+
+const isOwner = computed(() => {
+  if (!post.value || !auth.user) {
+    return false
+  }
+  return auth.user.username === post.value.authorUsername || auth.user.role === 'ADMIN'
+})
+
+function canDeleteReply(reply: Reply): boolean {
+  if (!auth.user) {
+    return false
+  }
+  return auth.user.username === reply.authorUsername || auth.user.role === 'ADMIN'
+}
+
+async function loadPost() {
+  loading.value = true
+  try {
+    post.value = await apiPostDetail(Number(route.params.id))
+  } catch {
+    post.value = null
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadReplies(page = 0) {
+  const response = await apiReplies(Number(route.params.id), page, 20)
+  pageData.value = response
+  replies.value = response.items
+}
+
+async function loadAll() {
+  await loadPost()
+  if (post.value) {
+    await loadReplies(0)
+  }
+}
+
+async function submitReply() {
+  const content = replyText.value.trim()
+  if (content.length < 2) {
+    ElMessage.warning('回复至少 2 个字')
+    return
+  }
+  submitting.value = true
+  try {
+    await apiCreateReply(Number(route.params.id), content)
+    replyText.value = ''
+    ElMessage.success('回复成功')
+    const lastPage = pageData.value ? Math.floor(pageData.value.total / 20) : 0
+    await loadReplies(lastPage)
+    if (post.value) {
+      post.value.replyCount += 1
+    }
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function onDeletePost() {
+  try {
+    await ElMessageBox.confirm('删除后帖子将不可见，确定删除？', '删除帖子', { type: 'warning' })
+  } catch {
+    return
+  }
+  await apiDeletePost(Number(route.params.id))
+  ElMessage.success('已删除')
+  router.replace({ name: 'home' })
+}
+
+async function onDeleteReply(reply: Reply) {
+  try {
+    await ElMessageBox.confirm('确定删除这条回复？', '删除回复', { type: 'warning' })
+  } catch {
+    return
+  }
+  await apiDeleteReply(reply.id)
+  ElMessage.success('已删除')
+  await loadReplies(pageData.value?.page ?? 0)
+}
+
+function goLogin() {
+  router.push({ name: 'login', query: { redirect: route.fullPath } })
+}
+
+watch(
+  () => route.params.id,
+  () => loadAll()
+)
+
+onMounted(loadAll)
+</script>
+
+<style scoped>
+.post-card {
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  padding: 24px;
+  margin: 14px 0 18px;
+}
+.post-card h1 {
+  margin: 0 0 10px;
+  font-size: 24px;
+  line-height: 1.4;
+}
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #909399;
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.tags {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.owner-actions {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #f2f3f5;
+  display: flex;
+  gap: 8px;
+}
+.replies {
+  background: #fff;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  padding: 20px 24px 24px;
+}
+.replies h2 {
+  font-size: 17px;
+  margin: 0 0 16px;
+}
+.reply-item {
+  display: flex;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #f5f6f7;
+}
+.floor {
+  width: 44px;
+  color: #a8abb2;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.reply-body {
+  flex: 1;
+  min-width: 0;
+}
+.reply-meta {
+  color: #909399;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.reply-editor {
+  margin-top: 22px;
+}
+.reply-actions {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+}
+</style>
